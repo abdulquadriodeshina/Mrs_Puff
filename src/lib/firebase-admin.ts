@@ -12,5 +12,5 @@ const app =
       })
     : getApps()[0]
 
-// Replace 'YOUR_DATABASE_ID' with the Firestore database name from Firebase Console
-export const adminDb = getFirestore(app, 'ai-studio-untitled-eef205c4-cfdb-4ee2-8a43-ecfd8c64dfc0')
+const dbId = process.env.FIRESTORE_DATABASE_ID ?? '(default)'
+export const adminDb = getFirestore(app, dbId)
