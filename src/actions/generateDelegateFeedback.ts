@@ -6,7 +6,7 @@ import { getAuth } from 'firebase-admin/auth'
 import { FieldValue } from 'firebase-admin/firestore'
 import { cookies } from 'next/headers'
 import { resolveToneReference } from './toneReferenceResolver'
-import type { Cohort, DelegateResponse, FeedbackResult, FeedbackGuide } from '@/types'
+import type { Cohort, DelegateResponse, FeedbackResult, FeedbackGuide, CohortModuleGuide } from '@/types'
 
 async function getUid(): Promise<string> {
   const token = (await cookies()).get('session')?.value
@@ -42,12 +42,20 @@ function measureDepth(responses: { question_id: string; response_text: string | 
   return { totalWords, depth }
 }
 
+function mergeGuides(guides: FeedbackGuide[]): FeedbackGuide {
+  return {
+    questions: guides.flatMap((g) => g.questions),
+    examples: guides.flatMap((g) => g.examples),
+  }
+}
+
 function buildFeedbackPrompt(
   toneReference: string,
-  guide: FeedbackGuide,
+  guides: FeedbackGuide[],
   delegateName: string,
   responses: { question_id: string; response_text: string | null }[],
 ): string {
+  const guide = mergeGuides(guides)
   const firstName = firstNameOnly(delegateName)
   const { totalWords, depth } = measureDepth(responses)
 
@@ -155,7 +163,14 @@ export async function generateDelegateFeedback(
   }
   const cohort = cohortSnap.data() as Cohort
 
-  if (!cohort.feedback_guide) throw new Error('No feedback guide set for this cohort')
+  const moduleGuides: FeedbackGuide[] =
+    cohort.cognitive_module_guides?.length
+      ? cohort.cognitive_module_guides.map((g: CohortModuleGuide) => g.feedback_guide)
+      : cohort.feedback_guide
+      ? [cohort.feedback_guide]
+      : []
+
+  if (moduleGuides.length === 0) throw new Error('No feedback guide set for this cohort')
 
   const responseSnap = await adminDb
     .collection('cohorts').doc(cohortId)
@@ -179,11 +194,10 @@ export async function generateDelegateFeedback(
   }
 
   const toneReference = await resolveToneReference(uid)
-  const guide = cohort.feedback_guide as FeedbackGuide
 
   const prompt = buildFeedbackPrompt(
     toneReference,
-    guide,
+    moduleGuides,
     delegateResponse.delegate_name,
     delegateResponse.responses,
   )

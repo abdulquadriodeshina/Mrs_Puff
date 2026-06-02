@@ -21,6 +21,7 @@ export interface Cohort {
   question_bank: QuestionBankEntry[]
   modules: Module[]
   feedback_guide: FeedbackGuide | null
+  cognitive_module_guides: CohortModuleGuide[]
   total_delegates: number
 }
 
@@ -93,6 +94,23 @@ export interface ScoringResult {
   scored_at: FirestoreTimestamp
   question_scores: QuestionScore[]
   module_summaries: ModuleSummary[]
+}
+
+// ── Cognitive Module Guides ───────────────────────────────────────────────
+
+export interface DefaultCognitiveModule {
+  id: string
+  module_name: string
+  feedback_guide: FeedbackGuide
+  created_at: FirestoreTimestamp
+  updated_at: FirestoreTimestamp
+}
+
+// A guide attached to a cohort — either from admin default or custom-uploaded
+export interface CohortModuleGuide {
+  default_module_id: string | null  // null if fully custom
+  module_name: string
+  feedback_guide: FeedbackGuide
 }
 
 // ── Feedback Guide (Cognitive Challenge mode) ─────────────────────────────

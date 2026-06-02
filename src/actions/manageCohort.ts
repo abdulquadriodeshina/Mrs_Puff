@@ -4,7 +4,7 @@ import { adminDb } from '@/lib/firebase-admin'
 import { getAuth } from 'firebase-admin/auth'
 import { FieldValue } from 'firebase-admin/firestore'
 import { cookies } from 'next/headers'
-import type { Cohort, Module, QuestionBankEntry, ScoringResult, FeedbackGuide, FeedbackResult } from '@/types'
+import type { Cohort, Module, QuestionBankEntry, ScoringResult, FeedbackGuide, FeedbackResult, CohortModuleGuide } from '@/types'
 
 async function getUid(): Promise<string> {
   const token = (await cookies()).get('session')?.value
@@ -38,9 +38,25 @@ export async function createCohort(cohortName: string, mode: 'classic' | 'cognit
     total_delegates: 0,
     question_bank: [],
     modules: [],
-    feedback_guide: [],
+    feedback_guide: null,
+    cognitive_module_guides: [],
   })
   return ref.id
+}
+
+export async function saveCognitiveModuleGuides(
+  cohortId: string,
+  guides: CohortModuleGuide[],
+): Promise<void> {
+  const uid = await getUid()
+  const ref = adminDb.collection('cohorts').doc(cohortId)
+  const snap = await ref.get()
+  if (!snap.exists || snap.data()?.owner_uid !== uid) throw new Error('Cohort not found')
+  await ref.update({
+    cognitive_module_guides: guides,
+    status: 'tone',
+    last_updated: FieldValue.serverTimestamp(),
+  })
 }
 
 export async function renameCohort(cohortId: string, newName: string): Promise<void> {
