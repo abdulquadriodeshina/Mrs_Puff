@@ -126,8 +126,12 @@ export async function storeSingleDelegateResponse(
   }
   const cohort = cohortSnap.data() as Cohort
   const isCognitive = cohort.mode === 'cognitive'
+  const cognitiveQuestions = isCognitive
+    ? (cohort.cognitive_module_guides?.flatMap((g) => g.feedback_guide.questions) ??
+       cohort.feedback_guide?.questions ?? [])
+    : []
   const questionIds = isCognitive
-    ? (cohort.feedback_guide?.questions ?? []).map((q) => q.question_id)
+    ? cognitiveQuestions.map((q) => q.question_id)
     : cohort.question_bank.map((q) => q.question_id)
 
   if (questionIds.length === 0) {
@@ -219,8 +223,12 @@ export async function storeDelegateResponses(
   }
   const cohort = cohortSnap.data() as Cohort
   const isCognitive = cohort.mode === 'cognitive'
+  const cognitiveQuestions = isCognitive
+    ? (cohort.cognitive_module_guides?.flatMap((g) => g.feedback_guide.questions) ??
+       cohort.feedback_guide?.questions ?? [])
+    : []
   const questionIds = isCognitive
-    ? (cohort.feedback_guide?.questions ?? []).map((q) => q.question_id)
+    ? cognitiveQuestions.map((q) => q.question_id)
     : cohort.question_bank.map((q) => q.question_id)
 
   if (questionIds.length === 0) {
