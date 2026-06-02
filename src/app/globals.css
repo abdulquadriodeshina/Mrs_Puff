@@ -1,0 +1,145 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ── Font faces ──────────────────────────────────────────────────────── */
+
+@font-face {
+  font-family: 'Publico Banner Web';
+  src: url('/fonts/PublicoBannerWeb-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Publico Banner Web';
+  src: url('/fonts/PublicoBannerWeb-Roman.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
+
+/* ── CSS Custom Properties — Cowry brand tokens ──────────────────────── */
+
+:root {
+  /* Dark Backgrounds */
+  --color-dark-primary:   #141636;
+  --color-dark-secondary: #37396C;
+  --color-dark-muted-1:   #8F8AB0;
+  --color-dark-muted-2:   #B9B6CD;
+
+  /* Accent Colours */
+  --color-accent-lime:    #ACFE00;
+  --color-accent-red:     #FF4F59;
+
+  /* Light Surfaces */
+  --color-surface-lavender: #F2EFFC;
+  --color-surface-white:    #FFFFFF;
+  --color-surface-subtle:   #F7F6FC;
+
+  /* Text on Light */
+  --color-text-primary:   #141636;
+  --color-text-secondary: #37396C;
+  --color-text-muted:     #8F8AB0;
+
+  /* Text on Dark */
+  --color-text-inverse:           #FFFFFF;
+  --color-text-inverse-secondary: #B9B6CD;
+  --color-text-inverse-muted:     #8F8AB0;
+
+  /* Semantic */
+  --color-success:      #ACFE00;
+  --color-success-bg:   #F4FFCC;
+  --color-success-text: #3A5A00;
+
+  --color-error:      #FF4F59;
+  --color-error-bg:   #FFF0F1;
+  --color-error-text: #C0000A;
+
+  --color-warning:      #F59E0B;
+  --color-warning-bg:   #FFFBEB;
+  --color-warning-text: #92400E;
+
+  --color-info:      #3B5BDB;
+  --color-info-bg:   #EDF2FF;
+  --color-info-text: #1E3A8A;
+
+  /* Borders */
+  --color-border-light: rgba(20, 22, 54, 0.10);
+  --color-border-dark:  rgba(255, 255, 255, 0.12);
+
+  /* Spacing — Apple 8pt grid */
+  --space-1:  0.25rem;
+  --space-2:  0.5rem;
+  --space-3:  0.75rem;
+  --space-4:  1rem;
+  --space-5:  1.25rem;
+  --space-6:  1.5rem;
+  --space-8:  2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
+  --space-20: 5rem;
+
+  /* Border Radius — Apple HIG */
+  --radius-xs:   6px;
+  --radius-sm:   10px;
+  --radius-md:   14px;
+  --radius-lg:   20px;
+  --radius-xl:   28px;
+  --radius-full: 9999px;
+
+  /* Shadows — brand-tinted */
+  --shadow-xs: 0 1px 2px rgba(20,22,54,0.06), 0 1px 0 rgba(20,22,54,0.04);
+  --shadow-sm: 0 2px 8px rgba(20,22,54,0.08), 0 1px 2px rgba(20,22,54,0.06);
+  --shadow-md: 0 4px 16px rgba(20,22,54,0.10), 0 2px 4px rgba(20,22,54,0.06);
+  --shadow-lg: 0 8px 32px rgba(20,22,54,0.12), 0 2px 8px rgba(20,22,54,0.08);
+  --shadow-xl: 0 16px 48px rgba(20,22,54,0.16), 0 4px 16px rgba(20,22,54,0.10);
+  --shadow-accent: 0 4px 20px rgba(172,254,0,0.40);
+  --shadow-lime:   0 2px 12px rgba(172,254,0,0.30);
+  --shadow-red:    0 4px 20px rgba(255,79,89,0.35);
+
+  /* Typography */
+  --font-display: 'Publico Banner Web', 'Georgia', 'Times New Roman', serif;
+  --font-body:    'Gill Sans', 'Gill Sans Nova', 'Trebuchet MS', 'Calibri', sans-serif;
+  --font-mono:    'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
+
+  --text-xs:   0.75rem;
+  --text-sm:   0.875rem;
+  --text-base: 1rem;
+  --text-md:   1.125rem;
+  --text-lg:   1.333rem;
+  --text-xl:   1.777rem;
+  --text-2xl:  2.369rem;
+  --text-3xl:  3.157rem;
+  --text-4xl:  4.209rem;
+
+  --font-light:    300;
+  --font-regular:  400;
+  --font-medium:   500;
+  --font-semibold: 600;
+  --font-bold:     700;
+
+  --leading-tight:   1.1;
+  --leading-snug:    1.25;
+  --leading-normal:  1.6;
+  --leading-relaxed: 1.75;
+
+  --tracking-tight:  -0.02em;
+  --tracking-normal:  0em;
+  --tracking-wide:    0.04em;
+  --tracking-wider:   0.08em;
+}
+
+/* ── Base resets ─────────────────────────────────────────────────────── */
+
+html {
+  font-family: var(--font-body);
+  color: var(--color-text-primary);
+  background-color: var(--color-surface-white);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
