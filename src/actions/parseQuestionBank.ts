@@ -1,6 +1,6 @@
 'use server'
 
-import { ai } from '@/lib/genkit'
+import { generateWithRetry } from '@/lib/geminiWithRetry'
 import { getAuth } from 'firebase-admin/auth'
 import { cookies } from 'next/headers'
 import mammoth from 'mammoth'
@@ -13,7 +13,7 @@ async function getUid(): Promise<string> {
   return decoded.uid
 }
 
-const PARSE_PROMPT = `Extract all modules and sub-questions from this assessment document.
+const PARSE_PROMPT = `You are extracting a marking scheme from an assessment document. Your job is to faithfully capture the EXACT marking criteria — do not summarise, paraphrase, or infer. Copy the criteria as literally as possible.
 
 For each module extract:
 - module_id (e.g. "1", "2")
@@ -25,11 +25,17 @@ For each sub-question extract:
 - question_id (e.g. "1.1", "1.2", "2.3")
 - module_id (parent module)
 - module_name (parent module name)
-- question_text (full question text)
+- question_text (full question text — copy verbatim)
 - max_marks (integer)
-- rubric.valid_answer_themes (string array — key concepts a good answer should cover)
-- rubric.scoring_criteria (string — how marks are awarded)
-- rubric.notes (string — any additional marking guidance, empty string if none)
+- rubric.valid_answer_themes: string array — copy each acceptable answer point or theme VERBATIM from the marking scheme. Include every bullet point, every acceptable answer listed, every specific concept named. Do not merge, summarise, or condense. If the scheme lists 5 bullet points, the array must have 5 entries.
+- rubric.scoring_criteria: copy the mark allocation logic VERBATIM — e.g. "Award 1 mark for each valid theme up to a maximum of 3" or "Full marks only if candidate identifies X AND explains Y". Include any "do not award" or "accept/reject" conditions exactly as written.
+- rubric.notes: copy verbatim any additional guidance, common errors to watch for, exemplar answers, or boundary decisions. Empty string only if genuinely nothing is there.
+
+Critical rules:
+- NEVER invent or infer rubric content that is not in the document
+- NEVER condense multiple bullet points into one
+- If the marking scheme uses exact wording like "must include", "only award if", "reject if", copy it exactly
+- Preserve mark boundaries — if the scheme says "2 marks for X, 1 mark for Y, 0 for anything else", capture that exactly in scoring_criteria
 
 Return ONLY a valid JSON object with this exact shape:
 {
@@ -49,7 +55,7 @@ function extractJson(raw: string): { modules: Module[]; question_bank: QuestionB
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function callGemini(promptParts: any) {
-  return ai.generate({ prompt: promptParts, config: { temperature: 0 } })
+  return generateWithRetry({ prompt: promptParts, config: { temperature: 0 } })
 }
 
 export async function parseQuestionBank(

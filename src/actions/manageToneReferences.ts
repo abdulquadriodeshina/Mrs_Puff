@@ -1,7 +1,7 @@
 'use server'
 
 import { adminDb } from '@/lib/firebase-admin'
-import { ai } from '@/lib/genkit'
+import { generateWithRetry } from '@/lib/geminiWithRetry'
 import { getAuth } from 'firebase-admin/auth'
 import { FieldValue } from 'firebase-admin/firestore'
 import { cookies } from 'next/headers'
@@ -47,7 +47,7 @@ export async function uploadToneFile(
     const extracted = await mammoth.extractRawText({ buffer })
     contentText = extracted.value
   } else if (mimeType === 'application/pdf') {
-    const result = await ai.generate({
+    const result = await generateWithRetry({
       prompt: [
         { media: { url: `data:application/pdf;base64,${base64}` } },
         {

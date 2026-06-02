@@ -1,7 +1,7 @@
 'use server'
 
 import { adminDb } from '@/lib/firebase-admin'
-import { ai } from '@/lib/genkit'
+import { generateWithRetry } from '@/lib/geminiWithRetry'
 import { getAuth } from 'firebase-admin/auth'
 import { FieldValue } from 'firebase-admin/firestore'
 import { cookies } from 'next/headers'
@@ -82,7 +82,7 @@ export async function generateModuleSummary(
   const toneReference = await resolveToneReference(uid)
   const prompt = buildSummaryPrompt(toneReference, module.module_name, feedbackTexts)
 
-  const result = await ai.generate({ prompt, config: { temperature: 0.2 } })
+  const result = await generateWithRetry({ prompt, config: { temperature: 0.2 } })
   const summaryFeedback = result.text.trim()
 
   const now = new Date()

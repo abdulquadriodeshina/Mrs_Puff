@@ -62,8 +62,21 @@ function extractJson(raw: string): FeedbackGuide {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-async function callGemini(promptParts: any) {
-  return ai.generate({ prompt: promptParts, config: { temperature: 0 } })
+async function callGeminiWithRetry(promptParts: any, maxAttempts = 4): Promise<{ text: string }> {
+  let lastError: unknown
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      return await ai.generate({ prompt: promptParts, config: { temperature: 0 } })
+    } catch (err) {
+      lastError = err
+      const is503 = err instanceof Error && (err.message.includes('503') || err.message.includes('Service Unavailable'))
+      const isRetryable = is503 || (err instanceof Error && err.message.includes('429'))
+      if (!isRetryable || attempt === maxAttempts) throw err
+      // Exponential backoff: 3s, 6s, 12s
+      await new Promise((res) => setTimeout(res, 3000 * attempt))
+    }
+  }
+  throw lastError
 }
 
 export async function parseFeedbackGuide(
@@ -94,12 +107,13 @@ export async function parseFeedbackGuide(
     promptParts = [{ text: `${PARSE_PROMPT}\n\nDocument content:\n${buffer.toString('utf-8')}` }]
   }
 
-  const result = await callGemini(promptParts)
+  const result = await callGeminiWithRetry(promptParts)
 
   try {
     return extractJson(result.text)
   } catch {
-    const retry = await callGemini(promptParts)
+    // JSON parse failed — retry the whole call once more
+    const retry = await callGeminiWithRetry(promptParts)
     return extractJson(retry.text)
   }
 }

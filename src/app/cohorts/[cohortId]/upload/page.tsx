@@ -9,8 +9,8 @@ import FileUploadZone from '@/components/FileUploadZone'
 import FilePill from '@/components/FilePill'
 import type { FileEntry } from '@/components/FileUploadZone'
 import type { FilePillStatus } from '@/components/FilePill'
-import { storeDelegateResponses } from '@/actions/storeDelegateResponses'
-import { scoreDelegate } from '@/actions/scoreDelegate'
+import { storeSingleDelegateResponse } from '@/actions/storeDelegateResponses'
+import { getDelegateQuestionsToScore, scoreQuestion, saveScoringResult } from '@/actions/scoreDelegate'
 import { generateDelegateFeedback } from '@/actions/generateDelegateFeedback'
 import { getCohort } from '@/actions/manageCohort'
 import type { CohortMode } from '@/types'
@@ -127,61 +127,76 @@ export default function UploadPage() {
     if (fileEntries.length === 0) return
     setUploadError(null)
     setPhase('uploading')
-    setFileEntries((prev) => prev.map((e) => ({ ...e, status: 'uploading' as FilePillStatus })))
 
-    let result: Awaited<ReturnType<typeof storeDelegateResponses>>
+    const newDelegates: Array<{ name: string; responseId: string; filename: string }> = []
+    const skippedFiles: string[] = []
+    const failedFiles: Array<{ filename: string; error: string }> = []
 
-    try {
-      const filesWithBase64 = await Promise.all(
-        fileEntries.map(async ({ file }) => ({
-          base64: await fileToBase64(file),
-          filename: file.name,
-          mimeType: file.type || 'application/pdf',
-        })),
+    // Parse each file individually — one server action call per file keeps each
+    // invocation well within Vercel's 10s serverless limit
+    for (let i = 0; i < fileEntries.length; i++) {
+      const entry = fileEntries[i]
+      setFileEntries((prev) =>
+        prev.map((e, idx) => idx === i ? { ...e, status: 'uploading' as FilePillStatus } : e),
       )
-      result = await storeDelegateResponses(cohortId, filesWithBase64)
-    } catch {
-      setUploadError('Upload failed — please try again.')
-      setPhase('selected')
-      setFileEntries((prev) => prev.map((e) => ({ ...e, status: 'queued' as FilePillStatus })))
-      return
+
+      try {
+        const base64 = await fileToBase64(entry.file)
+        const result = await storeSingleDelegateResponse(cohortId, {
+          base64,
+          filename: entry.file.name,
+          mimeType: entry.file.type || 'application/pdf',
+        })
+
+        if (result.status === 'new') {
+          newDelegates.push(result.delegate)
+          setFileEntries((prev) =>
+            prev.map((e, idx) => idx === i ? { ...e, status: 'success' as FilePillStatus } : e),
+          )
+        } else if (result.status === 'skipped') {
+          skippedFiles.push(entry.file.name)
+          setFileEntries((prev) =>
+            prev.map((e, idx) => idx === i ? { ...e, status: 'success' as FilePillStatus } : e),
+          )
+        } else {
+          failedFiles.push({ filename: entry.file.name, error: result.error })
+          setFileEntries((prev) =>
+            prev.map((e, idx) => idx === i ? { ...e, status: 'failed' as FilePillStatus, errorMessage: result.error } : e),
+          )
+        }
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Upload failed — please try again.'
+        failedFiles.push({ filename: entry.file.name, error: message })
+        setFileEntries((prev) =>
+          prev.map((e, idx) => idx === i ? { ...e, status: 'failed' as FilePillStatus, errorMessage: message } : e),
+        )
+      }
     }
 
-    // Update per-file pill status based on results
-    const failedMap = new Map(result.failed_files.map((f) => [f.filename, f.error]))
-    const skippedSet = new Set(result.skipped_files)
-    const newSet = new Set(result.new_delegates.map((d) => d.filename))
+    setSummary({ newDelegates, skippedFiles, failedFiles })
 
-    setFileEntries((prev) =>
-      prev.map((e) => {
-        if (failedMap.has(e.file.name)) {
-          return { ...e, status: 'failed' as FilePillStatus, errorMessage: failedMap.get(e.file.name) }
-        }
-        if (skippedSet.has(e.file.name) || newSet.has(e.file.name)) {
-          return { ...e, status: 'success' as FilePillStatus }
-        }
-        return e
-      }),
-    )
-
-    setSummary({
-      newDelegates: result.new_delegates,
-      skippedFiles: result.skipped_files,
-      failedFiles: result.failed_files,
-    })
-
-    // Score each new delegate sequentially so we can show live progress
-    if (result.new_delegates.length > 0) {
+    // Score / generate feedback for each new delegate
+    if (newDelegates.length > 0) {
       setPhase('scoring')
-      setScoringProgress({ current: 0, total: result.new_delegates.length })
+      setScoringProgress({ current: 0, total: newDelegates.length })
 
-      for (let i = 0; i < result.new_delegates.length; i++) {
-        setScoringProgress({ current: i + 1, total: result.new_delegates.length })
+      for (let i = 0; i < newDelegates.length; i++) {
+        setScoringProgress({ current: i + 1, total: newDelegates.length })
         try {
           if (cohortMode === 'cognitive') {
-            await generateDelegateFeedback(result.new_delegates[i].responseId, cohortId)
+            await generateDelegateFeedback(newDelegates[i].responseId, cohortId)
           } else {
-            await scoreDelegate(result.new_delegates[i].responseId, cohortId)
+            // Option B: score each question as a separate server action call
+            // so no single call exceeds Vercel's 10s serverless limit
+            const init = await getDelegateQuestionsToScore(cohortId, newDelegates[i].responseId)
+            if (init) {
+              const scored: Array<{ question_id: string; score: number; max_marks: number; feedback: string }> = []
+              for (const question of init.questions) {
+                const result = await scoreQuestion(cohortId, newDelegates[i].responseId, question, init.delegateName)
+                scored.push(result)
+              }
+              await saveScoringResult(cohortId, newDelegates[i].responseId, scored)
+            }
           }
         } catch {
           // Non-blocking — a single delegate failure doesn't stop the batch

@@ -1,7 +1,7 @@
 'use server'
 
 import { adminDb } from '@/lib/firebase-admin'
-import { ai } from '@/lib/genkit'
+import { generateWithRetry } from '@/lib/geminiWithRetry'
 import { getAuth } from 'firebase-admin/auth'
 import { FieldValue } from 'firebase-admin/firestore'
 import { cookies } from 'next/headers'
@@ -189,7 +189,7 @@ export async function generateDelegateFeedback(
   )
 
   const attempt = async () => {
-    const r = await ai.generate({ prompt, config: { temperature: 0.3 } })
+    const r = await generateWithRetry({ prompt, config: { temperature: 0.3 } })
     return cleanFeedback(r.text.trim())
   }
 

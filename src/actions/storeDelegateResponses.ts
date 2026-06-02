@@ -1,7 +1,7 @@
 'use server'
 
 import { adminDb } from '@/lib/firebase-admin'
-import { ai } from '@/lib/genkit'
+import { generateWithRetry } from '@/lib/geminiWithRetry'
 import { getAuth } from 'firebase-admin/auth'
 import { FieldValue } from 'firebase-admin/firestore'
 import { cookies } from 'next/headers'
@@ -26,6 +26,11 @@ export interface StoreDelegateResponsesResult {
   skipped_files: string[]
   failed_files: Array<{ filename: string; error: string }>
 }
+
+export type SingleDelegateResult =
+  | { status: 'new'; delegate: { name: string; responseId: string; filename: string } }
+  | { status: 'skipped' }
+  | { status: 'failed'; error: string }
 
 function buildParsePrompt(questionIds: string[]): string {
   return `You are extracting information from a delegate assessment response document.
@@ -107,6 +112,100 @@ function parseDelegateJson(
   }
 }
 
+// Single-file version — call this per file from the client so each invocation
+// stays well within Vercel's 10s serverless function limit.
+export async function storeSingleDelegateResponse(
+  cohortId: string,
+  file: DelegateFileInput,
+): Promise<SingleDelegateResult> {
+  const uid = await getUid()
+
+  const cohortSnap = await adminDb.collection('cohorts').doc(cohortId).get()
+  if (!cohortSnap.exists || cohortSnap.data()?.owner_uid !== uid) {
+    throw new Error('Cohort not found')
+  }
+  const cohort = cohortSnap.data() as Cohort
+  const isCognitive = cohort.mode === 'cognitive'
+  const questionIds = isCognitive
+    ? (cohort.feedback_guide?.questions ?? []).map((q) => q.question_id)
+    : cohort.question_bank.map((q) => q.question_id)
+
+  if (questionIds.length === 0) {
+    throw new Error(
+      isCognitive
+        ? 'Feedback guide is empty — complete setup before uploading delegate responses'
+        : 'Question bank is empty — complete setup before uploading delegate responses',
+    )
+  }
+
+  // Deduplication check
+  const existingSnap = await adminDb
+    .collection('cohorts').doc(cohortId)
+    .collection('delegateResponses')
+    .where('source_filename', '==', file.filename)
+    .limit(1)
+    .get()
+
+  if (!existingSnap.empty) return { status: 'skipped' }
+
+  const prompt = buildParsePrompt(questionIds)
+
+  const attempt = async () => {
+    const buffer = Buffer.from(file.base64, 'base64')
+    const isDocx = buffer[0] === 0x50 && buffer[1] === 0x4b
+    const isPdf  = buffer[0] === 0x25 && buffer[1] === 0x50
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    let promptParts: any[]
+    if (isDocx) {
+      const extracted = await mammoth.extractRawText({ buffer })
+      promptParts = [{ text: `${prompt}\n\nDocument content:\n${extracted.value}` }]
+    } else if (isPdf) {
+      promptParts = [
+        { media: { url: `data:application/pdf;base64,${file.base64}` } },
+        { text: prompt },
+      ]
+    } else {
+      promptParts = [{ text: `${prompt}\n\nDocument content:\n${buffer.toString('utf-8')}` }]
+    }
+
+    const geminiResult = await generateWithRetry({ prompt: promptParts, config: { temperature: 0 } })
+    return parseDelegateJson(geminiResult.text, questionIds)
+  }
+
+  try {
+    let parsed: ReturnType<typeof parseDelegateJson>
+    try {
+      parsed = await attempt()
+    } catch {
+      parsed = await attempt()
+    }
+
+    const ref = await adminDb
+      .collection('cohorts').doc(cohortId)
+      .collection('delegateResponses')
+      .add({
+        delegate_name: parsed.delegate_name,
+        organisation: parsed.organisation,
+        source_filename: file.filename,
+        parsed_at: FieldValue.serverTimestamp(),
+        is_locked: true,
+        parse_method: 'llm',
+        responses: parsed.responses,
+      })
+
+    await adminDb.collection('cohorts').doc(cohortId).update({
+      total_delegates: FieldValue.increment(1),
+      last_updated: FieldValue.serverTimestamp(),
+    })
+
+    return { status: 'new', delegate: { name: parsed.delegate_name, responseId: ref.id, filename: file.filename } }
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err)
+    return { status: 'failed', error: message }
+  }
+}
+
 export async function storeDelegateResponses(
   cohortId: string,
   files: DelegateFileInput[],
@@ -183,7 +282,7 @@ export async function storeDelegateResponses(
         promptParts = [{ text: `${prompt}\n\nDocument content:\n${buffer.toString('utf-8')}` }]
       }
 
-      const geminiResult = await ai.generate({ prompt: promptParts, config: { temperature: 0 } })
+      const geminiResult = await generateWithRetry({ prompt: promptParts, config: { temperature: 0 } })
       return parseDelegateJson(geminiResult.text, questionIds)
     }
 
